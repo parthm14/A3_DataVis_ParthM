@@ -30,7 +30,8 @@ ATTACK_LABELS = {
     "Hijacking without Misuse": "System takeover only",
     "Ransomware": "Ransomware",
 }
-SECTORS = ["All sectors", "State institutions", "Critical infrastructure", "Social groups"]
+SECTORS = ["State institutions", "Critical infrastructure", "Social groups"]
+ALL = "All sectors"
 
 INK = "#1c2733"
 INK_SOFT = "#55606b"
@@ -210,7 +211,7 @@ def matrix_figure(sector, years, selection):
     fig.update_xaxes(visible=False, range=[0, max(totals.max(), 1) * 1.5], fixedrange=True, row=1, col=2)
     fig.add_annotation(text="Total", x=0.02, y=1.0, xref="x2 domain", yref="y2 domain", xanchor="left",
                        yanchor="bottom", showarrow=False, font=dict(size=11, color=INK_SOFT))
-    return tidy(fig, 395, top=66)
+    return tidy(fig, 455, top=66)
 
 
 # --- profile -----------------------------------------------------------------------------
@@ -246,28 +247,42 @@ def profile_summary(chosen, everyone):
     return ", ".join(parts)
 
 
-def types_figure(chosen, everyone):
-    labels = [ATTACK_LABELS[t] for t in ATTACK_TYPES]
-    all_share = [everyone[t].mean() * 100 if len(everyone) else 0 for t in ATTACK_TYPES]
-    sel_share = [chosen[t].mean() * 100 if len(chosen) else 0 for t in ATTACK_TYPES]
+def dumbbell(labels, all_share, sel_share, show_selection, height, legend):
+    """Grey ring = every incident shown, raspberry dot = the selection, joined by a line."""
     fig = go.Figure()
-    if len(chosen):
+    if show_selection:
         for label, a, s in zip(labels, all_share, sel_share):
             fig.add_scatter(x=[a, s], y=[label, label], mode="lines", line=dict(color=RULE, width=3),
                             hoverinfo="skip", showlegend=False)
     fig.add_scatter(x=all_share, y=labels, mode="markers", name="All incidents",
                     marker=dict(size=10, color="white", line=dict(color=INK_SOFT, width=1.5)),
                     hovertemplate="All incidents: %{x:.0f}%<extra></extra>")
-    if len(chosen):
+    if show_selection:
         fig.add_scatter(x=sel_share, y=labels, mode="markers", name="This selection",
                         marker=dict(size=11, color=ACCENT),
                         hovertemplate="This selection: %{x:.0f}%<extra></extra>")
     fig.update_xaxes(range=[-2, 102], ticksuffix="%", gridcolor="#eef0f2", zeroline=False,
                      tickfont=dict(size=10), fixedrange=True)
     fig.update_yaxes(autorange="reversed", tickfont=dict(size=12), fixedrange=True)
-    tidy(fig, 215, top=28)
-    fig.update_layout(showlegend=True, legend=dict(orientation="h", x=0, y=1.16, font=dict(size=11)))
+    tidy(fig, height, top=26 if legend else 4)
+    if legend:
+        fig.update_layout(showlegend=True, legend=dict(orientation="h", x=0, y=1.2, font=dict(size=11)))
     return fig
+
+
+def types_figure(chosen, everyone):
+    labels = [ATTACK_LABELS[t] for t in ATTACK_TYPES]
+    all_share = [everyone[t].mean() * 100 if len(everyone) else 0 for t in ATTACK_TYPES]
+    sel_share = [chosen[t].mean() * 100 if len(chosen) else 0 for t in ATTACK_TYPES]
+    return dumbbell(labels, all_share, sel_share, len(chosen) > 0, 190, legend=True)
+
+
+def sectors_figure(chosen, everyone):
+    def share(rows, sector):
+        return rows["sectors"].str.contains(sector, regex=False).mean() * 100 if len(rows) else 0
+    all_share = [share(everyone, s) for s in SECTORS]
+    sel_share = [share(chosen, s) for s in SECTORS]
+    return dumbbell(SECTORS, all_share, sel_share, len(chosen) > 0, 100, legend=False)
 
 
 def severity_figure(chosen, everyone):
@@ -282,7 +297,7 @@ def severity_figure(chosen, everyone):
     fig.update_xaxes(range=[0, 6], showgrid=False, zeroline=False, tickvals=[0, 2, 4, 6],
                      tickfont=dict(size=10), fixedrange=True)
     fig.update_yaxes(tickfont=dict(size=12), fixedrange=True, autorange="reversed")
-    return tidy(fig, 95, top=4)
+    return tidy(fig, 80, top=2)
 
 
 # --- page --------------------------------------------------------------------------------
@@ -303,11 +318,7 @@ app.layout = html.Div(className="page", children=[
             html.P(f"Who attacks whom online, and how much can be traced to an attacker? {TOTAL:,} "
                    "politically relevant incidents recorded by EuRepoC.", className="subline"),
         ]),
-        html.Div(className="controls", children=[
-            html.Span("Filter by target", className="control-label"),
-            dcc.RadioItems(SECTORS, "All sectors", id="sector", className="pills", inline=True),
-            html.Button("Reset", id="reset", className="reset"),
-        ]),
+        html.Button("Start again", id="reset", className="reset"),
     ]),
 
     html.Section(className="block", children=[
@@ -342,6 +353,8 @@ app.layout = html.Div(className="page", children=[
             html.P(id="profile-scope", className="profile-scope"),
             html.H3("Type of attack", className="minor"),
             dcc.Graph(id="types", config=GRAPH),
+            html.H3("Which sectors were hit (one incident can hit several)", className="minor"),
+            dcc.Graph(id="sectors", config=GRAPH),
             html.H3("Average severity (EuRepoC intensity score)", className="minor"),
             dcc.Graph(id="severity", config=GRAPH),
         ]),
@@ -372,10 +385,10 @@ app.layout = html.Div(className="page", children=[
 ])
 
 
-def showing_sentence(years, sector):
-    when = "all years" if tuple(years) == (FIRST_YEAR, LAST_YEAR) else f"{years[0]} to {years[1]}"
-    target = "every target sector" if sector == "All sectors" else f"{sector.lower()} only"
-    return f"Showing {when}, {target}."
+def showing_sentence(years):
+    if tuple(years) == (FIRST_YEAR, LAST_YEAR):
+        return "Showing all years, 2000 to 2024."
+    return f"Showing {years[0]} to {years[1]} only."
 
 
 @app.callback(
@@ -386,10 +399,10 @@ def showing_sentence(years, sector):
     Input("clear-pair", "n_clicks"),
     Input("reset", "n_clicks"),
     State("selection", "data"),
-    State("sector", "value"),
     prevent_initial_call=True,
 )
-def update_selection(selected, clicked, _cy, _cp, _reset, current, sector):
+def update_selection(selected, clicked, _cy, _cp, _reset, current):
+    sector = ALL
     sel = dict(current)
     trigger = ctx.triggered_id
     if trigger == "reset":
@@ -424,6 +437,7 @@ def update_selection(selected, clicked, _cy, _cp, _reset, current, sector):
     Output("timeline", "figure"),
     Output("matrix", "figure"),
     Output("types", "figure"),
+    Output("sectors", "figure"),
     Output("severity", "figure"),
     Output("profile-title", "children"),
     Output("profile-summary", "children"),
@@ -432,9 +446,9 @@ def update_selection(selected, clicked, _cy, _cp, _reset, current, sector):
     Output("years-chip", "style"),
     Output("clear-pair", "style"),
     Input("selection", "data"),
-    Input("sector", "value"),
 )
-def redraw(sel, sector):
+def redraw(sel):
+    sector = ALL
     years = sel["years"]
     df = filter_years(filter_sector(pairs, sector), years)
     chosen = chosen_rows(df, sel).drop_duplicates("incident_id")
@@ -446,10 +460,11 @@ def redraw(sel, sector):
         timeline_figure(sector, years),
         matrix_figure(sector, years, sel),
         types_figure(chosen, everyone),
+        sectors_figure(chosen, everyone),
         severity_figure(chosen, everyone),
         profile_name(sel),
         profile_summary(chosen, everyone),
-        showing_sentence(years, sector),
+        showing_sentence(years),
         f"{years[0]} to {years[1]}", {} if years_on else hide,
         {} if pair_on else hide,
     )
