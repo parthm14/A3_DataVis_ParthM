@@ -23,7 +23,8 @@
   const BIN_LABELS = ["1 to 5", "6 to 20", "21 to 50", "more than 50"];
   const BLUES = ["#f6f8fa", "#dde6f0", "#a9bdd4", "#6e8fb5", "#1f3a5f"];
   const GREYS = ["#f6f6f6", "#e6e7e9", "#c6c9cd", "#91969d", "#5b616a"];
-  const SANS = "Source Serif 4, Georgia, Times New Roman, serif";
+  // the name ends in a digit, so it has to be quoted or browsers ignore the whole setting
+  const SANS = '"Source Serif 4", Georgia, "Times New Roman", serif';
   const FONT = { family: SANS, size: 12, color: INK };
   const DEFAULT = { years: [FIRST_YEAR, LAST_YEAR], attacker: "Unattributed", victim: null,
     scope: "attacker", shown_victims: [] };

@@ -292,7 +292,9 @@ body {
 
 .sub-types { flex: 3 1 0; }
 .sub-sectors { flex: 1.55 1 0; }
-.sub-severity { flex: 1 1 0; }
+.sub-severity { flex: none; }
+/* two bars need a fixed, small band; the other charts share what is left */
+.sub-severity .chart-box { flex: none; height: 46px; }
 
 .profile-head {
   display: flex;

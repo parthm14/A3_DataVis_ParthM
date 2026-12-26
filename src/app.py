@@ -73,7 +73,8 @@ def bin_of(value):
         if value >= low and (high is None or value <= high):
             return i
     return 0
-SANS = "Source Serif 4, Georgia, Times New Roman, serif"
+# the name ends in a digit, so it has to be quoted or browsers ignore the whole setting
+SANS = '"Source Serif 4", Georgia, "Times New Roman", serif'
 FONT = dict(family=SANS, size=12, color=INK)
 
 TOTAL = len(incidents)
