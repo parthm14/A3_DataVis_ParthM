@@ -139,12 +139,12 @@ def build_incidents():
 
 def build_pairs(incidents):
     d = pd.read_csv(RAW / "eurepoc_dyadic_dataset_0_1.csv", low_memory=False)
-    year = pd.to_datetime(d["start_date"], errors="coerce").dt.year
+    year = pd.to_datetime(d["start_date"], errors="coerce").dt.year.astype("Float64")
     estimated = year.isna()
 
     # undated pairs take the estimated year of the same incident
     lookup = incidents.set_index("incident_id")["year"]
-    year[estimated] = d.loc[estimated, "incident_id"].map(lookup)
+    year.loc[estimated] = d.loc[estimated, "incident_id"].map(lookup).astype("Float64")
     added = pd.to_datetime(d["added_to_db"], errors="coerce").dt.year
     year = year.fillna(added)
 
