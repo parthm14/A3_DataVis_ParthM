@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cyber conflict between countries, 2000 to 2024</title>
+  <meta name="description" content="Which countries attack which online, and how often can anyone be blamed? An interactive view of the EuRepoC cyber incident data.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <div>
+        <h1 class="headline">Cyber conflict between countries, 2000 to 2024</h1>
+        <p class="subline" id="subline"></p>
+      </div>
+      <button id="reset" class="reset">Start again</button>
+    </header>
+
+    <section class="panel timeline-panel">
+      <div class="section-head">
+        <h2>How many attacks could be traced each year?</h2>
+        <div class="head-right">
+          <div class="legend">
+            <span><i class="swatch" style="background: #1f3a5f;"></i>A state</span>
+            <span><i class="swatch" style="background: #6e8fb5;"></i>State backed</span>
+            <span><i class="swatch" style="background: #c98a1b;"></i>Independent group</span>
+            <span><i class="swatch" style="background: #3a8d8c;"></i>Lone hacker</span>
+            <span><i class="swatch" style="background: #c9d1da;"></i>Unclear</span>
+          </div>
+          <span id="years-chip" class="chip" style="display: none;"><span id="years-text"></span><button id="clear-years" title="Show all years">✕</button></span>
+        </div>
+      </div>
+      <p class="encoding">Bars above the line are attacks with a named attacker, coloured by who they were. Hatched bars below are attacks nobody has been linked to. Drag across some years to look at that period.</p>
+      <div class="chart-box"><div id="timeline"></div></div>
+    </section>
+
+    <div class="main-grid">
+      <section class="panel">
+        <div class="section-head"><h2>Who attacks whom?</h2></div>
+        <p class="encoding">Read along a row to see where one country's attacks landed. The grey row holds attacks with no named attacker. Click any number to look closer.</p>
+        <div class="chart-box"><div id="matrix"></div></div>
+        <div class="bin-key" id="bin-key"><span class="key-label">Attacks in a cell</span></div>
+      </section>
+      <aside class="panel profile">
+        <div class="profile-head">
+          <div id="profile-title" class="profile-title"></div>
+          <button id="clear-pair" class="clear" title="Clear your selection" style="display: none;">✕</button>
+        </div>
+        <p id="profile-summary" class="profile-summary"></p>
+        <p id="profile-scope" class="profile-scope"></p>
+        <div class="marker-key">
+          <span><i class="mk ring"></i>All incidents</span>
+          <span><i class="mk dot"></i>Your selection</span>
+          <span><i class="mk line"></i>Difference</span>
+        </div>
+        <div class="sub sub-types">
+          <h3 class="minor">What kind of attack</h3>
+          <div class="chart-box"><div id="types"></div></div>
+        </div>
+        <div class="sub sub-sectors">
+          <h3 class="minor">What was targeted</h3>
+          <div class="chart-box"><div id="sectors"></div></div>
+        </div>
+        <div class="sub sub-severity">
+          <h3 class="minor">How severe, on average (EuRepoC's 0 to 11 scale)</h3>
+          <div class="chart-box"><div id="severity"></div></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="key-strip">
+      <span><i class="swatch hatch"></i>Nobody identified</span>
+      <span><i class="swatch" style="background: #1f3a5f;"></i>Darker means more attacks</span>
+      <span><i class="swatch" style="background: #c2185b;"></i>Your selection</span>
+      <span><i class="swatch" style="background: #f1f2f4;"></i>Shaded years: EuRepoC started recording more kinds of incident in 2023</span>
+    </div>
+    <details class="about">
+      <summary>About this data</summary>
+      <div class="about-body">
+        <p>The data comes from the European Repository of Cyber Incidents (EuRepoC), Global Dataset v1.3, shared under CC BY-NC 4.0. It only covers incidents with a political side to them.</p>
+        <p>In 2023 EuRepoC began recording a wider range of incidents, so some of the jump in the shaded years comes from that change and not only from more attacks.</p>
+        <p>Cells are shaded in four steps (1 to 5, 6 to 20, 21 to 50, more than 50) and show the exact number. An attack on several countries appears once for each country in the grid, but only once in the timeline and on the right.</p>
+        <p>92 incidents had no start date. Each one is placed in the year of the next date EuRepoC noted for it, such as when it was first blamed on someone.</p>
+      </div>
+    </details>
+  </div>
+
+  <script src="plotly.min.js"></script>
+  <script src="template.js"></script>
+  <script src="data.js"></script>
+  <script src="figures.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

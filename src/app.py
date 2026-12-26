@@ -23,11 +23,11 @@ TOP_ATTACKERS, TOP_VICTIMS = 10, 10
 ATTACK_TYPES = ["Data theft", "Data theft & Doxing", "Disruption",
                 "Hijacking with Misuse", "Hijacking without Misuse", "Ransomware"]
 ATTACK_LABELS = {
-    "Data theft": "Data theft",
-    "Data theft & Doxing": "Theft and leaking",
-    "Disruption": "Disruption",
-    "Hijacking with Misuse": "System takeover, misused",
-    "Hijacking without Misuse": "System takeover only",
+    "Data theft": "Data stolen",
+    "Data theft & Doxing": "Data stolen and leaked",
+    "Disruption": "Services disrupted",
+    "Hijacking with Misuse": "Systems hijacked and misused",
+    "Hijacking without Misuse": "Systems hijacked, not misused",
     "Ransomware": "Ransomware",
 }
 SECTORS = ["State institutions", "Critical infrastructure", "Social groups"]
@@ -39,6 +39,13 @@ RULE = "#d9dee3"
 ACCENT = "#c2185b"
 UNKNOWN = "#8a9099"
 ACTOR_ORDER = ["State", "State affiliated", "Non state group", "Individual hacker", "Unknown type"]
+ACTOR_NAMES = {
+    "State": "A state",
+    "State affiliated": "State backed",
+    "Non state group": "Independent group",
+    "Individual hacker": "Lone hacker",
+    "Unknown type": "Unclear",
+}
 ACTOR_COLOURS = {
     "State": "#1f3a5f",
     "State affiliated": "#6e8fb5",
@@ -48,7 +55,7 @@ ACTOR_COLOURS = {
 }
 # matrix cells are coloured in fixed bins so the key can be read as numbers
 BINS = [(1, 5), (6, 20), (21, 50), (51, None)]
-BIN_LABELS = ["1–5", "6–20", "21–50", "more than 50"]
+BIN_LABELS = ["1 to 5", "6 to 20", "21 to 50", "more than 50"]
 BLUES = ["#f6f8fa", "#dde6f0", "#a9bdd4", "#6e8fb5", "#1f3a5f"]
 GREYS = ["#f6f6f6", "#e6e7e9", "#c6c9cd", "#91969d", "#5b616a"]
 
@@ -66,7 +73,7 @@ def bin_of(value):
         if value >= low and (high is None or value <= high):
             return i
     return 0
-SANS = "IBM Plex Sans, Helvetica Neue, Arial, sans-serif"
+SANS = "Source Serif 4, Georgia, Times New Roman, serif"
 FONT = dict(family=SANS, size=12, color=INK)
 
 TOTAL = len(incidents)
@@ -82,9 +89,10 @@ def filter_years(df, years):
     return df[(df["year"] >= years[0]) & (df["year"] <= years[1])]
 
 
-def tidy(fig, height, top=8, left=4, right=4, bottom=4):
+def tidy(fig, height=None, top=8, left=4, right=4, bottom=4):
+    """Shared styling. Height is left to the panel, so each chart fills the space it is given."""
     fig.update_layout(
-        height=height, margin=dict(l=left, r=right, t=top, b=bottom), font=FONT,
+        autosize=True, margin=dict(l=left, r=right, t=top, b=bottom, autoexpand=False), font=FONT,
         plot_bgcolor="white", paper_bgcolor="white", showlegend=False,
         hoverlabel=dict(bgcolor="white", bordercolor=RULE, font=dict(family=SANS, color=INK)),
     )
@@ -101,15 +109,16 @@ def timeline_figure(sector, years):
     known = df[df["attributed"]]
     for actor in ACTOR_ORDER:
         counts = known[known["actor_type"] == actor].groupby("year").size().reindex(all_years, fill_value=0)
-        fig.add_bar(x=all_years, y=counts.values, name=actor, marker_color=ACTOR_COLOURS[actor],
+        fig.add_bar(x=all_years, y=counts.values, name=ACTOR_NAMES[actor], marker_color=ACTOR_COLOURS[actor],
                     marker_line_width=0,
-                    hovertemplate=f"%{{x}}: %{{y}} by a {actor.lower()} actor<extra></extra>")
+                    hovertemplate=f"%{{x}}: %{{y}} by {ACTOR_NAMES[actor].lower()}<extra></extra>")
 
     hidden = df[~df["attributed"]].groupby("year").size().reindex(all_years, fill_value=0)
-    fig.add_bar(x=all_years, y=-hidden.values, name="No known attacker", customdata=hidden.values,
+    fig.add_bar(x=all_years, y=-hidden.values, name="Nobody identified", customdata=hidden.values,
+                showlegend=False,
                 marker=dict(color="#eceef0", line=dict(color=UNKNOWN, width=0.6),
                             pattern=dict(shape="/", fgcolor=UNKNOWN, size=5, solidity=0.35)),
-                hovertemplate="%{x}: %{customdata} with no known attacker<extra></extra>")
+                hovertemplate="%{x}: %{customdata} with nobody identified<extra></extra>")
 
     up = int(known.groupby("year").size().max()) if len(known) else 1
     down = max(int(hidden.max()), 1)
@@ -120,27 +129,27 @@ def timeline_figure(sector, years):
     fig.add_vrect(x0=CRITERIA_CHANGE - 0.5, x1=LAST_YEAR + 0.5, fillcolor="#f1f2f4", line_width=0,
                   layer="below")
     fig.add_annotation(x=LAST_YEAR + 0.5, y=top, xanchor="right", yanchor="top", showarrow=False,
-                       text="New recording<br>rules", align="right", font=dict(size=10, color=INK_SOFT))
+                       text="Rules widened", align="right", font=dict(size=10, color=INK_SOFT))
     if tuple(years) != (FIRST_YEAR, LAST_YEAR):
         fig.add_vrect(x0=years[0] - 0.5, x1=years[1] + 0.5, fillcolor="rgba(194,24,91,0.06)",
                       line=dict(color=ACCENT, width=1.5))
 
     fig.add_hline(y=0, line_color=INK, line_width=1)
-    fig.add_annotation(x=FIRST_YEAR - 0.5, y=top * 0.8, xanchor="left", showarrow=False,
-                       text="Attacker known", font=dict(size=12, color=INK))
-    fig.add_annotation(x=FIRST_YEAR - 0.5, y=-bottom * 0.8, xanchor="left", showarrow=False,
-                       text="No known attacker", font=dict(size=12, color=INK_SOFT))
+    fig.add_annotation(x=FIRST_YEAR - 0.2, y=top * 0.75, xanchor="left", showarrow=False,
+                       text="↑ attacker named", font=dict(size=11, color=INK_SOFT))
+    fig.add_annotation(x=FIRST_YEAR - 0.2, y=-bottom * 0.75, xanchor="left", showarrow=False,
+                       text="↓ nobody identified", font=dict(size=11, color=INK_SOFT))
 
     fig.update_layout(barmode="relative", bargap=0.12, dragmode="select", selectdirection="h",
-                      legend=dict(orientation="h", x=1, xanchor="right", y=1.2, font=dict(size=11),
+                      legend=dict(orientation="h", x=0.12, xanchor="left", y=1.0, yanchor="bottom",
+                                  font=dict(size=11),
                                   itemclick=False, itemdoubleclick=False))
+    # the colour key sits in the panel heading, so the chart keeps all its height for the bars
     fig.update_xaxes(range=[FIRST_YEAR - 0.6, LAST_YEAR + 0.6], dtick=2, showgrid=False,
                      tickfont=dict(size=11), fixedrange=True)
     fig.update_yaxes(tickvals=ticks, ticktext=[str(abs(t)) for t in ticks], range=[-bottom, top],
                      gridcolor="#eef0f2", zeroline=False, tickfont=dict(size=10), fixedrange=True)
-    tidy(fig, 160, top=24)
-    fig.update_layout(showlegend=True)
-    return fig
+    return tidy(fig, top=6, left=40, bottom=24)
 
 
 # --- matrix ------------------------------------------------------------------------------
@@ -176,7 +185,7 @@ def matrix_figure(sector, years, selection):
                           hovertemplate=f"{who}%{{customdata[0]}} → %{{customdata[1]}}: "
                                         f"%{{customdata[2]}} incidents<extra></extra>")
 
-    fig.add_trace(cells(table.iloc[:1], 0, GREYS, "No known attacker: "), 1, 1)
+    fig.add_trace(cells(table.iloc[:1], 0, GREYS, "Unidentified attackers: "), 1, 1)
     if len(table) > 1:
         fig.add_trace(cells(table.iloc[1:], 1, BLUES, ""), 1, 1)
 
@@ -186,8 +195,8 @@ def matrix_figure(sector, years, selection):
     fig.add_bar(y=list(range(len(rows))), x=totals.values, orientation="h", marker_color=colours,
                 marker_line_width=0, text=totals.values, textposition="outside",
                 textfont=dict(size=11, color=INK_SOFT), cliponaxis=False, customdata=rows,
-                hovertemplate="%{customdata}: %{x} across the targets shown (an incident with several "
-                              "victims counts once for each). Click to see them all<extra></extra>",
+                hovertemplate="%{customdata}: %{x} in this row (an attack on several countries is counted "
+                              "once for each). Click to look at all of them<extra></extra>",
                 row=1, col=2)
 
     if selection.get("attacker") in rows:
@@ -202,16 +211,18 @@ def matrix_figure(sector, years, selection):
     fig.add_shape(type="line", x0=-0.5, x1=len(cols) - 0.5, y0=0.5, y1=0.5,
                   line=dict(color=INK, width=1.2), row=1, col=1)
 
-    fig.update_yaxes(tickvals=list(range(len(rows))), ticktext=["No known attacker"] + rows[1:],
+    fig.update_yaxes(tickvals=list(range(len(rows))), ticktext=["Nobody identified"] + rows[1:],
                      autorange="reversed", ticks="", showgrid=False, zeroline=False,
                      tickfont=dict(size=12), fixedrange=True, row=1, col=1)
-    fig.update_xaxes(tickvals=list(range(len(cols))), ticktext=cols, side="top", tickangle=-35,
+    fig.update_xaxes(tickvals=list(range(len(cols))),
+                     ticktext=["Unspecified" if c == "Unspecified victim" else c for c in cols],
+                     side="top", tickangle=-30,
                      ticks="", showgrid=False, zeroline=False, tickfont=dict(size=12),
                      fixedrange=True, row=1, col=1)
     fig.update_xaxes(visible=False, range=[0, max(totals.max(), 1) * 1.5], fixedrange=True, row=1, col=2)
     fig.add_annotation(text="Total", x=0.02, y=1.0, xref="x2 domain", yref="y2 domain", xanchor="left",
                        yanchor="bottom", showarrow=False, font=dict(size=11, color=INK_SOFT))
-    return tidy(fig, 455, top=66)
+    return tidy(fig, top=60, left=128)
 
 
 # --- profile -----------------------------------------------------------------------------
@@ -226,28 +237,29 @@ def chosen_rows(df, selection):
 
 
 def profile_name(selection):
-    who = "No known attacker" if selection["attacker"] == "Unattributed" else selection["attacker"]
+    who = "Unidentified attackers" if selection["attacker"] == "Unattributed" else selection["attacker"]
     if selection.get("scope") == "pair" and selection.get("victim"):
-        target = "other countries" if selection["victim"] == "Other" else selection["victim"]
+        target = "other countries" if selection["victim"] == "Other" else \
+            "unnamed targets" if selection["victim"] == "Unspecified victim" else selection["victim"]
         return f"{who} → {target}"
-    return f"{who} → all targets"
+    return f"{who} → every country"
 
 
 def profile_summary(chosen, everyone):
     n = len(chosen)
     if n == 0:
-        return "No incidents here. Pick a cell with a number."
-    parts = [f"{n} incident{'s' if n != 1 else ''}"]
-    if chosen["attacker"].iloc[0] != "Unattributed":
-        state = chosen["actor_type"].isin(["State", "State affiliated"]).mean() * 100
-        parts.append(f"{state:.0f}% state backed")
+        return "Nothing recorded here. Try a cell that shows a number."
+    count = f"{n:,} incident{'s' if n != 1 else ''}"
     diff = chosen["intensity"].mean() - everyone["intensity"].mean()
-    parts.append("more severe than average" if diff > 0.2 else
-                 "less severe than average" if diff < -0.2 else "average severity")
-    return ", ".join(parts)
+    severity = ("more severe than the average attack" if diff > 0.2 else
+                "less severe than the average attack" if diff < -0.2 else "about as severe as the average attack")
+    if chosen["attacker"].iloc[0] == "Unattributed":
+        return f"{count}, {severity}."
+    state = chosen["actor_type"].isin(["State", "State affiliated"]).mean() * 100
+    return f"{count}, {state:.0f}% of them by a state or a group it backs, {severity}."
 
 
-def dumbbell(labels, all_share, sel_share, show_selection, height, legend):
+def dumbbell(labels, all_share, sel_share, show_selection, height, legend, left=4, bottom=4):
     """Grey ring = every incident shown, raspberry dot = the selection, joined by a line."""
     fig = go.Figure()
     if show_selection:
@@ -263,8 +275,9 @@ def dumbbell(labels, all_share, sel_share, show_selection, height, legend):
                         hovertemplate="This selection: %{x:.0f}%<extra></extra>")
     fig.update_xaxes(range=[-2, 102], ticksuffix="%", gridcolor="#eef0f2", zeroline=False,
                      tickfont=dict(size=10), fixedrange=True)
-    fig.update_yaxes(autorange="reversed", tickfont=dict(size=12), fixedrange=True)
-    tidy(fig, height, top=26 if legend else 4)
+    fig.update_yaxes(autorange="reversed", tickmode="array", tickvals=labels, tickfont=dict(size=12),
+                     fixedrange=True)
+    tidy(fig, top=26 if legend else 4, left=left, bottom=bottom)
     if legend:
         fig.update_layout(showlegend=True, legend=dict(orientation="h", x=0, y=1.2, font=dict(size=11)))
     return fig
@@ -274,7 +287,7 @@ def types_figure(chosen, everyone):
     labels = [ATTACK_LABELS[t] for t in ATTACK_TYPES]
     all_share = [everyone[t].mean() * 100 if len(everyone) else 0 for t in ATTACK_TYPES]
     sel_share = [chosen[t].mean() * 100 if len(chosen) else 0 for t in ATTACK_TYPES]
-    return dumbbell(labels, all_share, sel_share, len(chosen) > 0, 190, legend=True)
+    return dumbbell(labels, all_share, sel_share, len(chosen) > 0, 180, legend=False, left=190, bottom=22)
 
 
 def sectors_figure(chosen, everyone):
@@ -282,7 +295,9 @@ def sectors_figure(chosen, everyone):
         return rows["sectors"].str.contains(sector, regex=False).mean() * 100 if len(rows) else 0
     all_share = [share(everyone, s) for s in SECTORS]
     sel_share = [share(chosen, s) for s in SECTORS]
-    return dumbbell(SECTORS, all_share, sel_share, len(chosen) > 0, 100, legend=False)
+    fig = dumbbell(SECTORS, all_share, sel_share, len(chosen) > 0, 92, legend=False, left=190)
+    fig.update_xaxes(showticklabels=False)
+    return fig
 
 
 def severity_figure(chosen, everyone):
@@ -293,92 +308,105 @@ def severity_figure(chosen, everyone):
                 marker_color=[ACCENT, "#d5dae0"], marker_line_width=0, width=0.55,
                 text=[f"{mean_sel:.1f}", f"{mean_all:.1f}"], textposition="outside",
                 textfont=dict(size=12), cliponaxis=False,
-                hovertemplate="%{y}: average intensity %{x:.1f}<extra></extra>")
-    fig.update_xaxes(range=[0, 6], showgrid=False, zeroline=False, tickvals=[0, 2, 4, 6],
-                     tickfont=dict(size=10), fixedrange=True)
+                hovertemplate="%{y}: %{x:.1f} on average<extra></extra>")
+    fig.update_xaxes(range=[0, 6.5], visible=False, fixedrange=True)
+    fig.update_layout(uniformtext=dict(minsize=12, mode="show"))
     fig.update_yaxes(tickfont=dict(size=12), fixedrange=True, autorange="reversed")
-    return tidy(fig, 80, top=2)
+    return tidy(fig, top=2, left=110)
 
 
 # --- page --------------------------------------------------------------------------------
 
 app = Dash(__name__, title="Cyber conflict between countries, 2000 to 2024", external_stylesheets=[
-    "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
-    "&family=Newsreader:opsz,wght@6..72,400;6..72,600&display=swap"])
+    "https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap"])
 server = app.server
 
 DEFAULT = {"years": [FIRST_YEAR, LAST_YEAR], "attacker": "Unattributed", "victim": None,
            "scope": "attacker", "shown_victims": []}
-GRAPH = {"displayModeBar": False}
+GRAPH = {"displayModeBar": False, "responsive": True}
+FILL = {"height": "100%", "width": "100%"}
 
 app.layout = html.Div(className="page", children=[
     html.Header(className="masthead", children=[
         html.Div([
             html.H1("Cyber conflict between countries, 2000 to 2024", className="headline"),
-            html.P(f"Who attacks whom online, and how much can be traced to an attacker? {TOTAL:,} "
-                   "politically relevant incidents recorded by EuRepoC.", className="subline"),
+            html.P(f"Which countries attack which online, and how often can anyone be blamed? Based on {TOTAL:,} "
+                   "politically motivated incidents recorded by the European Repository of Cyber Incidents.",
+                   className="subline"),
         ]),
         html.Button("Start again", id="reset", className="reset"),
     ]),
 
-    html.Section(className="block", children=[
+    html.Section(className="panel timeline-panel", children=[
         html.Div(className="section-head", children=[
             html.H2("How many attacks could be traced each year?"),
-            html.Span(id="years-chip", className="chip", children=[
-                html.Span(id="years-text"), html.Button("✕", id="clear-years", title="Show all years")]),
+            html.Div(className="head-right", children=[
+                html.Div(className="legend", children=[
+                    html.Span([html.I(className="swatch", style={"background": ACTOR_COLOURS[a]}), ACTOR_NAMES[a]])
+                    for a in ACTOR_ORDER]),
+                html.Span(id="years-chip", className="chip", children=[
+                    html.Span(id="years-text"), html.Button("✕", id="clear-years", title="Show all years")]),
+            ]),
         ]),
-        html.P("Above the line the attacker is known, coloured by type; below it, hatched, nobody knows. "
-               "Drag across years to focus the page.", className="encoding"),
-        dcc.Graph(id="timeline", config=GRAPH),
+        html.P("Bars above the line are attacks with a named attacker, coloured by who they were. Hatched bars "
+               "below are attacks nobody has been linked to. Drag across some years to look at that period.",
+               className="encoding"),
+        html.Div(dcc.Graph(id="timeline", config=GRAPH, style=FILL), className="chart-box"),
     ]),
 
     html.Div(className="main-grid", children=[
-        html.Section(className="block", children=[
-            html.Div(className="section-head", children=[
-                html.H2("Who attacks whom?"),
-                html.Div(className="bin-key", children=[html.Span("Incidents", className="key-label")] + [
-                    html.Span([html.I(style={"background": colour}), label])
-                    for colour, label in zip(BLUES[1:], BIN_LABELS)]),
-            ]),
-            html.P("Attackers down the side, victims along the top; grey row = no known attacker. "
-                   "Click a cell or a total.", className="encoding"),
-            dcc.Graph(id="matrix", config=GRAPH),
+        html.Section(className="panel", children=[
+            html.Div(className="section-head", children=[html.H2("Who attacks whom?")]),
+            html.P("Read along a row to see where one country's attacks landed. The grey row holds attacks with "
+                   "no named attacker. Click any number to look closer.", className="encoding"),
+            html.Div(dcc.Graph(id="matrix", config=GRAPH, style=FILL), className="chart-box"),
+            html.Div(className="bin-key", children=[html.Span("Attacks in a cell", className="key-label")] + [
+                html.Span([html.I(style={"background": colour}), label])
+                for colour, label in zip(BLUES[1:], BIN_LABELS)]),
         ]),
-        html.Aside(className="profile", children=[
+        html.Aside(className="panel profile", children=[
             html.Div(className="profile-head", children=[
                 html.Div(id="profile-title", className="profile-title"),
-                html.Button("✕", id="clear-pair", className="clear", title="Back to no known attacker"),
+                html.Button("✕", id="clear-pair", className="clear", title="Clear your selection"),
             ]),
             html.P(id="profile-summary", className="profile-summary"),
             html.P(id="profile-scope", className="profile-scope"),
-            html.H3("Type of attack", className="minor"),
-            dcc.Graph(id="types", config=GRAPH),
-            html.H3("Which sectors were hit (one incident can hit several)", className="minor"),
-            dcc.Graph(id="sectors", config=GRAPH),
-            html.H3("Average severity (EuRepoC intensity score)", className="minor"),
-            dcc.Graph(id="severity", config=GRAPH),
+            html.Div(className="marker-key", children=[
+                html.Span([html.I(className="mk ring"), "All incidents"]),
+                html.Span([html.I(className="mk dot"), "Your selection"]),
+                html.Span([html.I(className="mk line"), "Difference"]),
+            ]),
+            html.Div(className="sub sub-types", children=[
+                html.H3("What kind of attack", className="minor"),
+                html.Div(dcc.Graph(id="types", config=GRAPH, style=FILL), className="chart-box")]),
+            html.Div(className="sub sub-sectors", children=[
+                html.H3("What was targeted", className="minor"),
+                html.Div(dcc.Graph(id="sectors", config=GRAPH, style=FILL), className="chart-box")]),
+            html.Div(className="sub sub-severity", children=[
+                html.H3("How severe, on average (EuRepoC's 0 to 11 scale)", className="minor"),
+                html.Div(dcc.Graph(id="severity", config=GRAPH, style=FILL), className="chart-box")]),
         ]),
     ]),
 
     html.Div(className="key-strip", children=[
-        html.Span([html.I(className="swatch hatch"), "No known attacker"]),
-        html.Span([html.I(className="swatch", style={"background": BLUES[4]}), "More incidents"]),
+        html.Span([html.I(className="swatch hatch"), "Nobody identified"]),
+        html.Span([html.I(className="swatch", style={"background": BLUES[4]}), "Darker means more attacks"]),
         html.Span([html.I(className="swatch", style={"background": ACCENT}), "Your selection"]),
         html.Span([html.I(className="swatch", style={"background": "#f1f2f4"}),
-                   "Shaded years: new recording rules from 2023"]),
+                   "Shaded years: EuRepoC started recording more kinds of incident in 2023"]),
     ]),
     html.Details(className="about", children=[
         html.Summary("About this data"),
         html.Div(className="about-body", children=[
-            html.P("Source: European Repository of Cyber Incidents (EuRepoC), Global Dataset v1.3, "
-                   "CC BY-NC 4.0. Only incidents with a political dimension are included."),
-            html.P("From 2023 EuRepoC widened the kinds of incident it records, so part of the rise in "
-                   "the shaded years reflects a change in rules rather than only more attacks."),
-            html.P("Matrix cells are coloured in four bins (1–5, 6–20, 21–50, more than 50) and print their "
-                   "exact count. An incident hitting several countries counts once per victim in the matrix, "
-                   "but once in the timeline and the profile."),
-            html.P("92 incidents have no start date and are placed in the year of the nearest later date "
-                   "EuRepoC recorded."),
+            html.P("The data comes from the European Repository of Cyber Incidents (EuRepoC), Global Dataset "
+                   "v1.3, shared under CC BY-NC 4.0. It only covers incidents with a political side to them."),
+            html.P("In 2023 EuRepoC began recording a wider range of incidents, so some of the jump in the "
+                   "shaded years comes from that change and not only from more attacks."),
+            html.P("Cells are shaded in four steps (1 to 5, 6 to 20, 21 to 50, more than 50) and show the exact "
+                   "number. An attack on several countries appears once for each country in the grid, but only "
+                   "once in the timeline and on the right."),
+            html.P("92 incidents had no start date. Each one is placed in the year of the next date EuRepoC "
+                   "noted for it, such as when it was first blamed on someone."),
         ]),
     ]),
     dcc.Store(id="selection", data=DEFAULT),
@@ -387,8 +415,8 @@ app.layout = html.Div(className="page", children=[
 
 def showing_sentence(years):
     if tuple(years) == (FIRST_YEAR, LAST_YEAR):
-        return "Showing all years, 2000 to 2024."
-    return f"Showing {years[0]} to {years[1]} only."
+        return "Covering every year from 2000 to 2024."
+    return f"Covering {years[0]} to {years[1]} only."
 
 
 @app.callback(
