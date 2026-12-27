@@ -17,6 +17,7 @@ CLEAN = ROOT / "data" / "clean"
 SITE = ROOT / "docs"
 
 SECTORS = ["State institutions", "Critical infrastructure", "Social groups"]
+NAMED_ORDER = ["the attackers themselves", "security researchers", "the target", "the media", "a third party"]
 ATTACK_TYPES = ["Data theft", "Data theft & Doxing", "Disruption",
                 "Hijacking with Misuse", "Hijacking without Misuse", "Ransomware"]
 
@@ -40,7 +41,12 @@ def export_data():
         "total": len(incidents),
         "countries": countries,
         "actors": actors,
+        "named_order": NAMED_ORDER,
         "incidents": {
+            "id": incidents["incident_id"].astype(int).tolist(),
+            "named_by": [[NAMED_ORDER.index(n) for n in str(v).split("|") if n in NAMED_ORDER]
+                         for v in incidents["named_by"].fillna("")],
+            "days": [None if pd.isna(d) else int(d) for d in incidents["days_to_name"]],
             "year": incidents["year"].astype(int).tolist(),
             "attributed": incidents["attributed"].astype(int).tolist(),
             "actor": [which[a] for a in incidents["actor_type"]],

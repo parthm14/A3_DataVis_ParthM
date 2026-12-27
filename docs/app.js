@@ -25,6 +25,8 @@
     ["timeline", "matrix", "types", "sectors", "severity"].forEach(id => Plotly.react(id, v[id].data, v[id].layout, CONFIG));
     $("profile-title").textContent = v.title;
     $("profile-summary").textContent = v.summary;
+    $("profile-blame").textContent = v.blame;
+    Figures.PRESETS.forEach((_, i) => { $("preset-" + i).className = i === v.activePreset ? "preset active" : "preset"; });
     $("profile-scope").textContent = v.scope;
     $("years-text").textContent = v.yearsText;
     $("years-chip").style.display = v.yearsOn ? "" : "none";
@@ -44,4 +46,5 @@
   $("clear-years").addEventListener("click", () => act({ kind: "clear-years" }));
   $("clear-pair").addEventListener("click", () => act({ kind: "clear-pair" }));
   $("reset").addEventListener("click", () => act({ kind: "reset" }));
+  Figures.PRESETS.forEach((_, i) => $("preset-" + i).addEventListener("click", () => act({ kind: "preset", index: i })));
 })();

@@ -10,9 +10,11 @@ CS7DS4 / CSU44056 Data Visualisation, Assignment 3, Trinity College Dublin, 2026
 
 The page has three linked views:
 
-1. **Timeline.** Incidents per year. Bars above the line have a named attacker, coloured by the kind of actor. Hatched bars below the line had no attacker identified. Dragging across the timeline filters the rest of the page to those years.
+1. **Timeline.** Incidents per year. Bars above the line have a named attacker, coloured by the kind of actor. Hatched bars below the line had no attacker identified. Dragging across the timeline filters the rest of the page to those years. When something is selected in the matrix, its yearly count is drawn as a line with its own scale on the right.
 2. **Matrix.** The ten most active named attackers (rows) against the ten most targeted countries (columns), plus a row for attacks with no identified attacker. Cells are shaded in four bins and show the exact count. Clicking a cell, or a row total, selects it.
-3. **Profile.** Compares the current selection with all incidents in the chosen years: kinds of attack, sectors targeted, and average severity on EuRepoC's 0 to 11 scale.
+3. **Profile.** Compares the current selection with all incidents in the chosen years: kinds of attack, sectors targeted, and average severity on EuRepoC's 0 to 11 scale. It also says who publicly named the attacker (the attackers themselves, security researchers, the target, the media or a third party) and how long that usually took.
+
+Three starting points under the title (Russia and Ukraine, untraced attacks in 2023 to 2024, China) set the view in one click and add a sentence explaining what it shows. Every number in those sentences is calculated from the data.
 
 ## Data
 
@@ -38,7 +40,7 @@ The same visualisation also runs as a Python Dash app, which was used to develop
 python src/app.py             # then open http://127.0.0.1:8050
 ```
 
-The browser version in `docs/figures.js` follows `src/app.py` function by function. Both versions were checked against each other on 377 selections, and produced the same charts.
+The browser version in `docs/figures.js` follows `src/app.py` function by function. Both versions were checked against each other on 380 selections, and produced the same charts and text.
 
 ## Files
 

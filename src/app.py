@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CLEAN = ROOT / "data" / "clean"
 
 incidents = pd.read_csv(CLEAN / "incidents.csv")
+incidents["named_by"] = incidents["named_by"].fillna("")
 pairs = pd.read_csv(CLEAN / "pairs.csv")
 
 FIRST_YEAR, LAST_YEAR = 2000, 2024
@@ -102,30 +103,54 @@ def tidy(fig, height=None, top=8, left=4, right=4, bottom=4):
 
 # --- timeline ----------------------------------------------------------------------------
 
-def timeline_figure(sector, years):
+def timeline_figure(sector, years, selection=None):
     df = filter_sector(incidents, sector)
     all_years = list(range(FIRST_YEAR, LAST_YEAR + 1))
     fig = go.Figure()
+
+    line, sign, name = None, 1, ""
+    if selection and not (selection["attacker"] == "Unattributed" and selection.get("scope") == "attacker"):
+        chosen = chosen_rows(filter_sector(pairs, sector), selection).drop_duplicates("incident_id")
+        line = chosen.groupby("year").size().reindex(all_years, fill_value=0)
+        if line.max() == 0:
+            line = None
+        else:
+            sign = -1 if selection["attacker"] == "Unattributed" else 1
+            name = profile_name(selection)
+    fade = 0.45 if line is not None else 1
 
     known = df[df["attributed"]]
     for actor in ACTOR_ORDER:
         counts = known[known["actor_type"] == actor].groupby("year").size().reindex(all_years, fill_value=0)
         fig.add_bar(x=all_years, y=counts.values, name=ACTOR_NAMES[actor], marker_color=ACTOR_COLOURS[actor],
-                    marker_line_width=0,
+                    marker_line_width=0, opacity=fade,
                     hovertemplate=f"%{{x}}: %{{y}} by {ACTOR_NAMES[actor].lower()}<extra></extra>")
 
     hidden = df[~df["attributed"]].groupby("year").size().reindex(all_years, fill_value=0)
     fig.add_bar(x=all_years, y=-hidden.values, name="Nobody identified", customdata=hidden.values,
-                showlegend=False,
+                showlegend=False, opacity=fade,
                 marker=dict(color="#eceef0", line=dict(color=UNKNOWN, width=0.6),
                             pattern=dict(shape="/", fgcolor=UNKNOWN, size=5, solidity=0.35)),
                 hovertemplate="%{x}: %{customdata} with nobody identified<extra></extra>")
 
     up = int(known.groupby("year").size().max()) if len(known) else 1
     down = max(int(hidden.max()), 1)
+
+
     step = 200 if max(up, down) > 400 else 100 if max(up, down) > 150 else 25
     top, bottom = (up // step + 1) * step, (down // step + 1) * step
     ticks = list(range(-bottom, top + 1, step))
+
+    # the selection is far smaller than the yearly totals, so it gets its own scale on the right,
+    # with its zero lined up with the main zero line and drawn on the side its incidents belong to
+    if line is not None:
+        peak_count = int(line.max())
+        reach = peak_count * 1.15
+        span = [-bottom / top * reach, reach] if sign > 0 else [-reach, top / bottom * reach]
+        fig.add_scatter(x=all_years, y=sign * line.values, customdata=line.values, mode="lines+markers",
+                        name=name, line=dict(color=ACCENT, width=2.5), marker=dict(size=6, color=ACCENT),
+                        yaxis="y2", showlegend=False,
+                        hovertemplate=f"%{{x}}: %{{customdata}} for {name}<extra></extra>")
 
     fig.add_vrect(x0=CRITERIA_CHANGE - 0.5, x1=LAST_YEAR + 0.5, fillcolor="#f1f2f4", line_width=0,
                   layer="below")
@@ -136,6 +161,11 @@ def timeline_figure(sector, years):
                       line=dict(color=ACCENT, width=1.5))
 
     fig.add_hline(y=0, line_color=INK, line_width=1)
+    if line is not None:
+        peak = int(line.idxmax())
+        fig.add_annotation(x=peak, y=sign * peak_count, yref="y2", text=name, showarrow=False,
+                           xanchor="right" if peak >= 2016 else "left", xshift=-8 if peak >= 2016 else 8,
+                           yanchor="middle", font=dict(size=11, color=ACCENT), bgcolor="rgba(255,255,255,0.85)")
     fig.add_annotation(x=FIRST_YEAR - 0.2, y=top * 0.75, xanchor="left", showarrow=False,
                        text="↑ attacker named", font=dict(size=11, color=INK_SOFT))
     fig.add_annotation(x=FIRST_YEAR - 0.2, y=-bottom * 0.75, xanchor="left", showarrow=False,
@@ -150,7 +180,11 @@ def timeline_figure(sector, years):
                      tickfont=dict(size=11), fixedrange=True)
     fig.update_yaxes(tickvals=ticks, ticktext=[str(abs(t)) for t in ticks], range=[-bottom, top],
                      gridcolor="#eef0f2", zeroline=False, tickfont=dict(size=10), fixedrange=True)
-    return tidy(fig, top=6, left=40, bottom=24)
+    if line is not None:
+        fig.update_layout(yaxis2=dict(overlaying="y", side="right", range=span, tickvals=[0, sign * peak_count],
+                                      ticktext=["0", str(peak_count)], tickfont=dict(size=10, color=ACCENT),
+                                      showgrid=False, zeroline=False, fixedrange=True))
+    return tidy(fig, top=6, left=40, right=34, bottom=24)
 
 
 # --- matrix ------------------------------------------------------------------------------
@@ -194,11 +228,18 @@ def matrix_figure(sector, years, selection):
     if selection.get("attacker") in rows and selection.get("scope") == "attacker":
         colours[rows.index(selection["attacker"])] = ACCENT
     fig.add_bar(y=list(range(len(rows))), x=totals.values, orientation="h", marker_color=colours,
-                marker_line_width=0, text=totals.values, textposition="outside",
-                textfont=dict(size=11, color=INK_SOFT), cliponaxis=False, customdata=rows,
+                marker_line_width=0, customdata=rows,
                 hovertemplate="%{customdata}: %{x} in this row (an attack on several countries is counted "
                               "once for each). Click to look at all of them<extra></extra>",
                 row=1, col=2)
+    # totals printed beside the bars as their own layer (labels on the bars stop clicks reaching them);
+    # the numbers can be clicked too, which gives short bars a bigger target
+    fig.add_scatter(x=totals.values, y=list(range(len(rows))), mode="text",
+                    text=["\u00a0" + str(t) for t in totals.values], textposition="middle right",
+                    textfont=dict(size=11, color=INK_SOFT), cliponaxis=False, customdata=rows,
+                    hovertemplate="%{customdata}: %{x} in this row (an attack on several countries is counted "
+                                  "once for each). Click to look at all of them<extra></extra>",
+                    showlegend=False, row=1, col=2)
 
     if selection.get("attacker") in rows:
         r = rows.index(selection["attacker"])
@@ -244,6 +285,32 @@ def profile_name(selection):
             "unnamed targets" if selection["victim"] == "Unspecified victim" else selection["victim"]
         return f"{who} → {target}"
     return f"{who} → every country"
+
+
+NAMED_ORDER = ["the attackers themselves", "security researchers", "the target", "the media", "a third party"]
+
+
+def blame_sentence(chosen):
+    if len(chosen) == 0:
+        return ""
+    if chosen["attacker"].iloc[0] == "Unattributed":
+        return "Nobody has been publicly named for these incidents."
+    rows = incidents[incidents["incident_id"].isin(chosen["incident_id"])]
+    known = rows[rows["named_by"] != ""]
+    if len(known) == 0:
+        return "Who named the attacker is not recorded here."
+    counts = [known["named_by"].str.split("|").map(lambda names: label in names).sum() for label in NAMED_ORDER]
+    best = max(range(len(NAMED_ORDER)), key=lambda i: counts[i])
+    text = f"Most often named by {NAMED_ORDER[best]} ({counts[best] / len(known) * 100:.0f}%)"
+    days = rows["days_to_name"].dropna()
+    if len(days) == 0:
+        return text + "."
+    middle = days.median()
+    if middle >= 60:
+        wait = f"about {middle / 30.44:.0f} months"
+    else:
+        wait = f"{middle:.0f} day" + ("" if f"{middle:.0f}" == "1" else "s")
+    return text + f"; half were named within {wait} of the attack starting."
 
 
 def profile_summary(chosen, everyone):
@@ -324,6 +391,7 @@ server = app.server
 
 DEFAULT = {"years": [FIRST_YEAR, LAST_YEAR], "attacker": "Unattributed", "victim": None,
            "scope": "attacker", "shown_victims": []}
+PRESETS = ["Russia and Ukraine", "Untraced attacks, 2023 to 2024", "China"]
 GRAPH = {"displayModeBar": False, "responsive": True}
 FILL = {"height": "100%", "width": "100%"}
 
@@ -334,8 +402,10 @@ app.layout = html.Div(className="page", children=[
             html.P(f"Which countries attack which online, and how often can anyone be blamed? Based on {TOTAL:,} "
                    "politically motivated incidents recorded by the European Repository of Cyber Incidents.",
                    className="subline"),
+            html.Div(className="presets", children=[html.Span("Start with", className="presets-label")] + [
+                html.Button(name, id=f"preset-{i}", className="preset") for i, name in enumerate(PRESETS)] + [
+                html.Button("Start again", id="reset", className="reset")]),
         ]),
-        html.Button("Start again", id="reset", className="reset"),
     ]),
 
     html.Section(className="panel timeline-panel", children=[
@@ -371,14 +441,17 @@ app.layout = html.Div(className="page", children=[
                 html.Button("✕", id="clear-pair", className="clear", title="Clear your selection"),
             ]),
             html.P(id="profile-summary", className="profile-summary"),
+            html.P(id="profile-blame", className="profile-blame"),
             html.P(id="profile-scope", className="profile-scope"),
-            html.Div(className="marker-key", children=[
-                html.Span([html.I(className="mk ring"), "All incidents"]),
-                html.Span([html.I(className="mk dot"), "Your selection"]),
-                html.Span([html.I(className="mk line"), "Difference"]),
-            ]),
             html.Div(className="sub sub-types", children=[
-                html.H3("What kind of attack", className="minor"),
+                html.Div(className="sub-head", children=[
+                    html.H3("What kind of attack", className="minor"),
+                    html.Div(className="marker-key", children=[
+                        html.Span([html.I(className="mk ring"), "All incidents"]),
+                        html.Span([html.I(className="mk dot"), "Your selection"]),
+                        html.Span([html.I(className="mk line"), "Difference"]),
+                    ]),
+                ]),
                 html.Div(dcc.Graph(id="types", config=GRAPH, style=FILL), className="chart-box")]),
             html.Div(className="sub sub-sectors", children=[
                 html.H3("What was targeted", className="minor"),
@@ -414,6 +487,44 @@ app.layout = html.Div(className="page", children=[
 ])
 
 
+def preset_selection(i):
+    sel = dict(DEFAULT)
+    if i == 0:
+        _, _, _, victims = matrix_axes(ALL, sel["years"])
+        sel.update(attacker="Russia", victim="Ukraine", scope="pair", shown_victims=victims)
+    elif i == 1:
+        sel["years"] = [CRITERIA_CHANGE, LAST_YEAR]
+    else:
+        sel.update(attacker="China", scope="attacker")
+    return sel
+
+
+def preset_caption(i):
+    if i == 0:
+        rows = pairs[(pairs["attacker"] == "Russia") & (pairs["victim"] == "Ukraine")].drop_duplicates("incident_id")
+        late = int((rows["year"] >= 2022).sum())
+        return (f"{late} of the {len(rows)} recorded Russian attacks on Ukraine began in 2022 or later, "
+                "the year of the full scale invasion.")
+    if i == 1:
+        recent = incidents[incidents["year"] >= CRITERIA_CHANGE]
+        before = incidents[incidents["year"] < CRITERIA_CHANGE]
+        return (f"{(~recent['attributed']).mean() * 100:.0f}% of incidents in 2023 and 2024 have no named attacker, "
+                f"against {(~before['attributed']).mean() * 100:.0f}% before. Part of the jump comes from "
+                "EuRepoC recording more kinds of incident from 2023.")
+    targets = pairs[(pairs["attacker"] == "China") & ~pairs["victim"].isin(["China", "Unspecified victim"])]
+    top = targets.drop_duplicates(["incident_id", "victim"])["victim"].value_counts().head(3).index.tolist()
+    named = [f"the {c}" if c in ("USA", "UK") else c for c in top]
+    return f"China's most common target is {named[0]}, followed by {named[1]} and {named[2]}."
+
+
+def matching_preset(sel):
+    for i in range(len(PRESETS)):
+        want = preset_selection(i)
+        if all(want[k] == sel.get(k) for k in ("years", "attacker", "victim", "scope")):
+            return i
+    return None
+
+
 def showing_sentence(years):
     if tuple(years) == (FIRST_YEAR, LAST_YEAR):
         return "Covering every year from 2000 to 2024."
@@ -427,15 +538,20 @@ def showing_sentence(years):
     Input("clear-years", "n_clicks"),
     Input("clear-pair", "n_clicks"),
     Input("reset", "n_clicks"),
+    Input("preset-0", "n_clicks"),
+    Input("preset-1", "n_clicks"),
+    Input("preset-2", "n_clicks"),
     State("selection", "data"),
     prevent_initial_call=True,
 )
-def update_selection(selected, clicked, _cy, _cp, _reset, current):
+def update_selection(selected, clicked, _cy, _cp, _reset, _p0, _p1, _p2, current):
     sector = ALL
     sel = dict(current)
     trigger = ctx.triggered_id
     if trigger == "reset":
         return dict(DEFAULT)
+    if isinstance(trigger, str) and trigger.startswith("preset-"):
+        return preset_selection(int(trigger.split("-")[1]))
     if trigger == "clear-years":
         sel["years"] = [FIRST_YEAR, LAST_YEAR]
     if trigger == "clear-pair":
@@ -470,10 +586,14 @@ def update_selection(selected, clicked, _cy, _cp, _reset, current):
     Output("severity", "figure"),
     Output("profile-title", "children"),
     Output("profile-summary", "children"),
+    Output("profile-blame", "children"),
     Output("profile-scope", "children"),
     Output("years-text", "children"),
     Output("years-chip", "style"),
     Output("clear-pair", "style"),
+    Output("preset-0", "className"),
+    Output("preset-1", "className"),
+    Output("preset-2", "className"),
     Input("selection", "data"),
 )
 def redraw(sel):
@@ -485,17 +605,20 @@ def redraw(sel):
     years_on = tuple(years) != (FIRST_YEAR, LAST_YEAR)
     pair_on = not (sel["attacker"] == "Unattributed" and sel.get("scope") == "attacker")
     hide = {"display": "none"}
+    active = matching_preset(sel)
     return (
-        timeline_figure(sector, years),
+        timeline_figure(sector, years, sel),
         matrix_figure(sector, years, sel),
         types_figure(chosen, everyone),
         sectors_figure(chosen, everyone),
         severity_figure(chosen, everyone),
         profile_name(sel),
         profile_summary(chosen, everyone),
-        showing_sentence(years),
+        blame_sentence(chosen),
+        preset_caption(active) if active is not None else showing_sentence(years),
         f"{years[0]} to {years[1]}", {} if years_on else hide,
         {} if pair_on else hide,
+        *["preset active" if i == active else "preset" for i in range(len(PRESETS))],
     )
 
 

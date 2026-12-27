@@ -29,12 +29,18 @@
   const DEFAULT = { years: [FIRST_YEAR, LAST_YEAR], attacker: "Unattributed", victim: null,
     scope: "attacker", shown_victims: [] };
 
-  let TEMPLATE = null, incidents = [], pairs = [];
+  const PRESETS = ["Russia and Ukraine", "Untraced attacks, 2023 to 2024", "China"];
+
+  let TEMPLATE = null, incidents = [], pairs = [], NAMED_ORDER = [];
 
   function load(data, template) {
     TEMPLATE = template;
     const c = data.countries, a = data.actors, I = data.incidents, P = data.pairs;
-    incidents = I.year.map((y, i) => ({ year: y, attributed: !!I.attributed[i], actor: a[I.actor[i]] }));
+    NAMED_ORDER = data.named_order;
+    incidents = I.year.map((y, i) => ({
+      id: I.id[i], year: y, attributed: !!I.attributed[i], actor: a[I.actor[i]],
+      namedBy: I.named_by[i].map(k => NAMED_ORDER[k]), days: I.days[i],
+    }));
     pairs = P.id.map((id, i) => ({
       id, year: P.year[i], attacker: c[P.attacker[i]], victim: c[P.victim[i]], actor: a[P.actor[i]],
       intensity: P.intensity[i], sectors: P.sectors[i], types: P.types[i],
@@ -104,17 +110,29 @@
 
   // --- timeline ------------------------------------------------------------------------------
 
-  function timelineFigure(years) {
+  function timelineFigure(years, selection) {
     const allYears = [];
     for (let y = FIRST_YEAR; y <= LAST_YEAR; y++) allYears.push(y);
     const byYear = rows => allYears.map(y => rows.filter(r => r.year === y).length);
     const data = [];
 
+    let line = null, sign = 1, name = "";
+    if (selection && !(selection.attacker === "Unattributed" && selection.scope === "attacker")) {
+      line = byYear(firstOfEach(chosenRows(pairs, selection)));
+      if (Math.max(...line) === 0) {
+        line = null;
+      } else {
+        sign = selection.attacker === "Unattributed" ? -1 : 1;
+        name = profileName(selection);
+      }
+    }
+    const fade = line ? 0.45 : 1;
+
     const known = incidents.filter(r => r.attributed);
     ACTOR_ORDER.forEach(actor => {
       data.push({
         type: "bar", x: allYears, y: byYear(known.filter(r => r.actor === actor)), name: ACTOR_NAMES[actor],
-        marker: { color: ACTOR_COLOURS[actor], line: { width: 0 } },
+        marker: { color: ACTOR_COLOURS[actor], line: { width: 0 } }, opacity: fade,
         hovertemplate: `%{x}: %{y} by ${ACTOR_NAMES[actor].toLowerCase()}<extra></extra>`,
       });
     });
@@ -122,7 +140,7 @@
     const hidden = byYear(incidents.filter(r => !r.attributed));
     data.push({
       type: "bar", x: allYears, y: hidden.map(v => -v), name: "Nobody identified", customdata: hidden,
-      showlegend: false,
+      showlegend: false, opacity: fade,
       marker: { color: "#eceef0", line: { color: UNKNOWN, width: 0.6 },
         pattern: { shape: "/", fgcolor: UNKNOWN, size: 5, solidity: 0.35 } },
       hovertemplate: "%{x}: %{customdata} with nobody identified<extra></extra>",
@@ -136,6 +154,23 @@
     const ticks = [];
     for (let t = -bottom; t < top + 1; t += step) ticks.push(t);
 
+    // the selection is far smaller than the yearly totals, so it gets its own scale on the right,
+    // with its zero lined up with the main zero line and drawn on the side its incidents belong to
+    let yaxis2 = null, peakCount = 0;
+    if (line) {
+      peakCount = Math.max(...line);
+      const reach = peakCount * 1.15;
+      const span = sign > 0 ? [-bottom / top * reach, reach] : [-reach, top / bottom * reach];
+      data.push({
+        type: "scatter", x: allYears, y: line.map(v => sign * v), customdata: line, mode: "lines+markers",
+        name, line: { color: ACCENT, width: 2.5 }, marker: { size: 6, color: ACCENT }, yaxis: "y2",
+        showlegend: false, hovertemplate: `%{x}: %{customdata} for ${name}<extra></extra>`,
+      });
+      yaxis2 = { overlaying: "y", side: "right", range: span, tickvals: [0, sign * peakCount],
+        ticktext: ["0", String(peakCount)], tickfont: { size: 10, color: ACCENT }, showgrid: false,
+        zeroline: false, fixedrange: true };
+    }
+
     const shapes = [{ type: "rect", x0: CRITERIA_CHANGE - 0.5, x1: LAST_YEAR + 0.5, xref: "x", y0: 0, y1: 1,
       yref: "y domain", fillcolor: "#f1f2f4", line: { width: 0 }, layer: "below" }];
     const annotations = [{ x: LAST_YEAR + 0.5, y: top, xanchor: "right", yanchor: "top", showarrow: false,
@@ -146,6 +181,12 @@
     }
     shapes.push({ type: "line", x0: 0, x1: 1, xref: "x domain", y0: 0, y1: 0, yref: "y",
       line: { color: INK, width: 1 } });
+    if (line) {
+      const peak = allYears[line.indexOf(peakCount)];
+      annotations.push({ x: peak, y: sign * peakCount, yref: "y2", text: name, showarrow: false,
+        xanchor: peak >= 2016 ? "right" : "left", xshift: peak >= 2016 ? -8 : 8, yanchor: "middle",
+        font: { size: 11, color: ACCENT }, bgcolor: "rgba(255,255,255,0.85)" });
+    }
     annotations.push(
       { x: FIRST_YEAR - 0.2, y: top * 0.75, xanchor: "left", showarrow: false, text: "↑ attacker named",
         font: { size: 11, color: INK_SOFT } },
@@ -162,7 +203,8 @@
         gridcolor: "#eef0f2", zeroline: false, tickfont: { size: 10 }, fixedrange: true },
     };
     // the colour key sits in the panel heading, so the chart keeps all its height for the bars
-    return { data, layout: tidy(layout, { top: 6, left: 40, bottom: 24 }) };
+    if (yaxis2) layout.yaxis2 = yaxis2;
+    return { data, layout: tidy(layout, { top: 6, left: 40, right: 34, bottom: 24 }) };
   }
 
   // --- matrix --------------------------------------------------------------------------------
@@ -207,11 +249,19 @@
     }
     data.push({
       type: "bar", y: rows.map((_, i) => i), x: totals, orientation: "h",
-      marker: { color: colours, line: { width: 0 } }, text: totals, textposition: "outside",
-      textfont: { size: 11, color: INK_SOFT }, cliponaxis: false, customdata: rows,
+      marker: { color: colours, line: { width: 0 } }, customdata: rows,
       hovertemplate: "%{customdata}: %{x} in this row (an attack on several countries is counted " +
         "once for each). Click to look at all of them<extra></extra>",
       xaxis: "x2", yaxis: "y2",
+    });
+    // totals printed beside the bars as their own layer (labels on the bars stop clicks reaching them);
+    // the numbers can be clicked too, which gives short bars a bigger target
+    data.push({
+      type: "scatter", x: totals, y: rows.map((_, i) => i), mode: "text", text: totals.map(t => "\u00a0" + t),
+      textposition: "middle right", textfont: { size: 11, color: INK_SOFT }, cliponaxis: false, customdata: rows,
+      hovertemplate: "%{customdata}: %{x} in this row (an attack on several countries is counted " +
+        "once for each). Click to look at all of them<extra></extra>",
+      showlegend: false, xaxis: "x2", yaxis: "y2",
     });
 
     const shapes = [];
@@ -263,6 +313,30 @@
       return `${who} → ${target}`;
     }
     return `${who} → every country`;
+  }
+
+  function median(values) {
+    const v = [...values].sort((x, y) => x - y), m = Math.floor(v.length / 2);
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  }
+
+  function blameSentence(chosen) {
+    if (chosen.length === 0) return "";
+    if (chosen[0].attacker === "Unattributed") return "Nobody has been publicly named for these incidents.";
+    const ids = new Set(chosen.map(r => r.id));
+    const rows = incidents.filter(r => ids.has(r.id));
+    const known = rows.filter(r => r.namedBy.length);
+    if (known.length === 0) return "Who named the attacker is not recorded here.";
+    const counts = NAMED_ORDER.map(label => known.filter(r => r.namedBy.includes(label)).length);
+    let best = 0;
+    counts.forEach((c, i) => { if (c > counts[best]) best = i; });
+    const text = `Most often named by ${NAMED_ORDER[best]} (${pyFixed(counts[best] / known.length * 100, 0)}%)`;
+    const days = rows.map(r => r.days).filter(d => d !== null);
+    if (days.length === 0) return text + ".";
+    const middle = median(days);
+    const wait = middle >= 60 ? `about ${pyFixed(middle / 30.44, 0)} months`
+      : `${pyFixed(middle, 0)} day` + (pyFixed(middle, 0) === "1" ? "" : "s");
+    return text + `; half were named within ${wait} of the attack starting.`;
   }
 
   function profileSummary(chosen, everyone) {
@@ -339,10 +413,51 @@
     return `Covering ${years[0]} to ${years[1]} only.`;
   }
 
+  function presetSelection(i) {
+    const sel = JSON.parse(JSON.stringify(DEFAULT));
+    if (i === 0) {
+      Object.assign(sel, { attacker: "Russia", victim: "Ukraine", scope: "pair", shown_victims: matrixAxes(sel.years).victims });
+    } else if (i === 1) {
+      sel.years = [CRITERIA_CHANGE, LAST_YEAR];
+    } else {
+      Object.assign(sel, { attacker: "China", scope: "attacker" });
+    }
+    return sel;
+  }
+
+  function presetCaption(i) {
+    if (i === 0) {
+      const rows = firstOfEach(pairs.filter(r => r.attacker === "Russia" && r.victim === "Ukraine"));
+      const late = rows.filter(r => r.year >= 2022).length;
+      return `${late} of the ${rows.length} recorded Russian attacks on Ukraine began in 2022 or later, ` +
+        "the year of the full scale invasion.";
+    }
+    if (i === 1) {
+      const untraced = rows => pyFixed(mean(rows.map(r => (r.attributed ? 0 : 1))) * 100, 0);
+      return `${untraced(incidents.filter(r => r.year >= CRITERIA_CHANGE))}% of incidents in 2023 and 2024 have no ` +
+        `named attacker, against ${untraced(incidents.filter(r => r.year < CRITERIA_CHANGE))}% before. Part of the ` +
+        "jump comes from EuRepoC recording more kinds of incident from 2023.";
+    }
+    const seen = new Set();
+    const targets = pairs.filter(r => r.attacker === "China" && r.victim !== "China" && r.victim !== "Unspecified victim")
+      .filter(r => { const k = r.id + "|" + r.victim; return seen.has(k) ? false : (seen.add(k), true); });
+    const named = topCounts(targets.map(r => r.victim), 3).map(c => (c === "USA" || c === "UK" ? `the ${c}` : c));
+    return `China's most common target is ${named[0]}, followed by ${named[1]} and ${named[2]}.`;
+  }
+
+  function matchingPreset(sel) {
+    for (let i = 0; i < PRESETS.length; i++) {
+      const want = presetSelection(i);
+      if (["years", "attacker", "victim", "scope"].every(k => JSON.stringify(want[k]) === JSON.stringify(sel[k] ?? null))) return i;
+    }
+    return null;
+  }
+
   // mirrors update_selection in app.py: returns the new selection after one user action
   function nextSelection(current, action) {
     const sel = JSON.parse(JSON.stringify(current));
     if (action.kind === "reset") return JSON.parse(JSON.stringify(DEFAULT));
+    if (action.kind === "preset") return presetSelection(action.index);
     if (action.kind === "clear-years") sel.years = [FIRST_YEAR, LAST_YEAR];
     if (action.kind === "clear-pair") Object.assign(sel, { attacker: "Unattributed", victim: null, scope: "attacker" });
     if (action.kind === "timeline") {
@@ -380,20 +495,23 @@
     const everyone = firstOfEach(df);
     const yearsOn = years[0] !== FIRST_YEAR || years[1] !== LAST_YEAR;
     const pairOn = !(sel.attacker === "Unattributed" && sel.scope === "attacker");
+    const active = matchingPreset(sel);
     return {
-      timeline: timelineFigure(years),
+      timeline: timelineFigure(years, sel),
       matrix: matrixFigure(years, sel),
       types: typesFigure(chosen, everyone),
       sectors: sectorsFigure(chosen, everyone),
       severity: severityFigure(chosen, everyone),
       title: profileName(sel),
       summary: profileSummary(chosen, everyone),
-      scope: showingSentence(years),
+      blame: blameSentence(chosen),
+      scope: active !== null ? presetCaption(active) : showingSentence(years),
+      activePreset: active,
       yearsText: `${years[0]} to ${years[1]}`,
       yearsOn, pairOn,
     };
   }
 
-  const api = { load, view, nextSelection, DEFAULT, BLUES, BIN_LABELS, ACCENT, pyFixed };
+  const api = { load, view, nextSelection, DEFAULT, PRESETS, BLUES, BIN_LABELS, ACCENT, pyFixed };
   if (typeof module !== "undefined") module.exports = api; else root.Figures = api;
 })(this);
