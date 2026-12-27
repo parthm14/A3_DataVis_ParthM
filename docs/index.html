@@ -14,14 +14,8 @@
       <div>
         <h1 class="headline">Cyber conflict between countries, 2000 to 2024</h1>
         <p class="subline" id="subline"></p>
-        <div class="presets">
-          <span class="presets-label">Start with</span>
-          <button id="preset-0" class="preset">Russia and Ukraine</button>
-          <button id="preset-1" class="preset">Untraced attacks, 2023 to 2024</button>
-          <button id="preset-2" class="preset">China</button>
-          <button id="reset" class="reset">Start again</button>
-        </div>
       </div>
+      <button id="reset" class="reset">Start again</button>
     </header>
 
     <section class="panel timeline-panel">
@@ -55,17 +49,14 @@
           <button id="clear-pair" class="clear" title="Clear your selection" style="display: none;">✕</button>
         </div>
         <p id="profile-summary" class="profile-summary"></p>
-        <p id="profile-blame" class="profile-blame"></p>
         <p id="profile-scope" class="profile-scope"></p>
+        <div class="marker-key">
+          <span><i class="mk ring"></i>All incidents</span>
+          <span><i class="mk dot"></i>Your selection</span>
+          <span><i class="mk line"></i>Difference</span>
+        </div>
         <div class="sub sub-types">
-          <div class="sub-head">
-            <h3 class="minor">What kind of attack</h3>
-            <div class="marker-key">
-              <span><i class="mk ring"></i>All incidents</span>
-              <span><i class="mk dot"></i>Your selection</span>
-              <span><i class="mk line"></i>Difference</span>
-            </div>
-          </div>
+          <h3 class="minor">What kind of attack</h3>
           <div class="chart-box"><div id="types"></div></div>
         </div>
         <div class="sub sub-sectors">

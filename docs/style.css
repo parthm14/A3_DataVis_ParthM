@@ -42,7 +42,7 @@ body {
   height: 100vh;
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: auto minmax(160px, 0.3fr) minmax(340px, 0.7fr) auto auto;
+  grid-template-rows: auto minmax(150px, 0.27fr) minmax(340px, 0.73fr) auto auto;
   gap: 10px;
   padding: 12px 24px 8px;
 }
@@ -71,6 +71,41 @@ body {
   flex: 1 1 auto;
   min-width: 0;
 }
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 8px;
+}
+
+.presets-label {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin-right: 2px;
+}
+
+.preset {
+  font-family: var(--serif);
+  font-size: 13px;
+  color: var(--ink);
+  background: white;
+  border: 1px solid #cfd5db;
+  border-radius: 4px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.preset:hover { border-color: var(--accent); }
+
+.preset.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.presets .reset { margin-left: auto; padding: 3px 12px; }
 
 .headline {
   font-family: var(--serif);
@@ -248,6 +283,13 @@ body {
   gap: 6px;
 }
 
+.profile-blame {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
 .profile-scope {
   font-size: 12.5px;
   color: var(--ink-soft);
@@ -289,7 +331,7 @@ body {
 
 .main-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 12px;
   min-height: 0;
 }
@@ -413,10 +455,15 @@ body {
   gap: 6px 16px;
   font-size: 12px;
   color: var(--ink-soft);
-  background: #f6f8fa;
-  border-radius: 4px;
-  padding: 4px 10px;
-  margin-top: 2px;
+}
+
+/* the marker key shares a line with the first chart heading */
+.sub-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
 }
 
 .marker-key span {
@@ -454,4 +501,20 @@ body {
   width: 18px;
   height: 8px;
   background: linear-gradient(90deg, var(--accent) 50%, #d5dae0 50%);
+}
+
+/* short laptop windows: tighter spacing and slightly smaller text so the charts keep their height */
+@media (max-height: 800px), (max-width: 1300px) {
+  .page { padding: 8px 22px 6px; gap: 8px; }
+  .headline { font-size: 24px; margin-bottom: 2px; }
+  .subline { font-size: 13.5px; }
+  .presets { margin-top: 5px; }
+  .panel { padding: 7px 16px 5px; }
+  .section-head h2 { font-size: 16px; }
+  .encoding { font-size: 12px; }
+  .profile-title { font-size: 19px; }
+  .profile-summary { font-size: 13.5px; margin: 1px 0 2px; }
+  .profile-blame, .profile-scope { font-size: 12px; }
+  .sub { padding-top: 4px; margin-top: 4px; }
+  .key-strip, .about { font-size: 12px; }
 }

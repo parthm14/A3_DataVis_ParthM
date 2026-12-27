@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parent.parent
 CLEAN = ROOT / "data" / "clean"
 
 incidents = pd.read_csv(CLEAN / "incidents.csv")
-incidents["named_by"] = incidents["named_by"].fillna("")
 pairs = pd.read_csv(CLEAN / "pairs.csv")
 
 FIRST_YEAR, LAST_YEAR = 2000, 2024
@@ -287,32 +286,6 @@ def profile_name(selection):
     return f"{who} → every country"
 
 
-NAMED_ORDER = ["the attackers themselves", "security researchers", "the target", "the media", "a third party"]
-
-
-def blame_sentence(chosen):
-    if len(chosen) == 0:
-        return ""
-    if chosen["attacker"].iloc[0] == "Unattributed":
-        return "Nobody has been publicly named for these incidents."
-    rows = incidents[incidents["incident_id"].isin(chosen["incident_id"])]
-    known = rows[rows["named_by"] != ""]
-    if len(known) == 0:
-        return "Who named the attacker is not recorded here."
-    counts = [known["named_by"].str.split("|").map(lambda names: label in names).sum() for label in NAMED_ORDER]
-    best = max(range(len(NAMED_ORDER)), key=lambda i: counts[i])
-    text = f"Most often named by {NAMED_ORDER[best]} ({counts[best] / len(known) * 100:.0f}%)"
-    days = rows["days_to_name"].dropna()
-    if len(days) == 0:
-        return text + "."
-    middle = days.median()
-    if middle >= 60:
-        wait = f"about {middle / 30.44:.0f} months"
-    else:
-        wait = f"{middle:.0f} day" + ("" if f"{middle:.0f}" == "1" else "s")
-    return text + f"; half were named within {wait} of the attack starting."
-
-
 def profile_summary(chosen, everyone):
     n = len(chosen)
     if n == 0:
@@ -391,7 +364,6 @@ server = app.server
 
 DEFAULT = {"years": [FIRST_YEAR, LAST_YEAR], "attacker": "Unattributed", "victim": None,
            "scope": "attacker", "shown_victims": []}
-PRESETS = ["Russia and Ukraine", "Untraced attacks, 2023 to 2024", "China"]
 GRAPH = {"displayModeBar": False, "responsive": True}
 FILL = {"height": "100%", "width": "100%"}
 
@@ -402,10 +374,8 @@ app.layout = html.Div(className="page", children=[
             html.P(f"Which countries attack which online, and how often can anyone be blamed? Based on {TOTAL:,} "
                    "politically motivated incidents recorded by the European Repository of Cyber Incidents.",
                    className="subline"),
-            html.Div(className="presets", children=[html.Span("Start with", className="presets-label")] + [
-                html.Button(name, id=f"preset-{i}", className="preset") for i, name in enumerate(PRESETS)] + [
-                html.Button("Start again", id="reset", className="reset")]),
         ]),
+        html.Button("Start again", id="reset", className="reset"),
     ]),
 
     html.Section(className="panel timeline-panel", children=[
@@ -441,17 +411,14 @@ app.layout = html.Div(className="page", children=[
                 html.Button("✕", id="clear-pair", className="clear", title="Clear your selection"),
             ]),
             html.P(id="profile-summary", className="profile-summary"),
-            html.P(id="profile-blame", className="profile-blame"),
             html.P(id="profile-scope", className="profile-scope"),
+            html.Div(className="marker-key", children=[
+                html.Span([html.I(className="mk ring"), "All incidents"]),
+                html.Span([html.I(className="mk dot"), "Your selection"]),
+                html.Span([html.I(className="mk line"), "Difference"]),
+            ]),
             html.Div(className="sub sub-types", children=[
-                html.Div(className="sub-head", children=[
-                    html.H3("What kind of attack", className="minor"),
-                    html.Div(className="marker-key", children=[
-                        html.Span([html.I(className="mk ring"), "All incidents"]),
-                        html.Span([html.I(className="mk dot"), "Your selection"]),
-                        html.Span([html.I(className="mk line"), "Difference"]),
-                    ]),
-                ]),
+                html.H3("What kind of attack", className="minor"),
                 html.Div(dcc.Graph(id="types", config=GRAPH, style=FILL), className="chart-box")]),
             html.Div(className="sub sub-sectors", children=[
                 html.H3("What was targeted", className="minor"),
@@ -487,44 +454,6 @@ app.layout = html.Div(className="page", children=[
 ])
 
 
-def preset_selection(i):
-    sel = dict(DEFAULT)
-    if i == 0:
-        _, _, _, victims = matrix_axes(ALL, sel["years"])
-        sel.update(attacker="Russia", victim="Ukraine", scope="pair", shown_victims=victims)
-    elif i == 1:
-        sel["years"] = [CRITERIA_CHANGE, LAST_YEAR]
-    else:
-        sel.update(attacker="China", scope="attacker")
-    return sel
-
-
-def preset_caption(i):
-    if i == 0:
-        rows = pairs[(pairs["attacker"] == "Russia") & (pairs["victim"] == "Ukraine")].drop_duplicates("incident_id")
-        late = int((rows["year"] >= 2022).sum())
-        return (f"{late} of the {len(rows)} recorded Russian attacks on Ukraine began in 2022 or later, "
-                "the year of the full scale invasion.")
-    if i == 1:
-        recent = incidents[incidents["year"] >= CRITERIA_CHANGE]
-        before = incidents[incidents["year"] < CRITERIA_CHANGE]
-        return (f"{(~recent['attributed']).mean() * 100:.0f}% of incidents in 2023 and 2024 have no named attacker, "
-                f"against {(~before['attributed']).mean() * 100:.0f}% before. Part of the jump comes from "
-                "EuRepoC recording more kinds of incident from 2023.")
-    targets = pairs[(pairs["attacker"] == "China") & ~pairs["victim"].isin(["China", "Unspecified victim"])]
-    top = targets.drop_duplicates(["incident_id", "victim"])["victim"].value_counts().head(3).index.tolist()
-    named = [f"the {c}" if c in ("USA", "UK") else c for c in top]
-    return f"China's most common target is {named[0]}, followed by {named[1]} and {named[2]}."
-
-
-def matching_preset(sel):
-    for i in range(len(PRESETS)):
-        want = preset_selection(i)
-        if all(want[k] == sel.get(k) for k in ("years", "attacker", "victim", "scope")):
-            return i
-    return None
-
-
 def showing_sentence(years):
     if tuple(years) == (FIRST_YEAR, LAST_YEAR):
         return "Covering every year from 2000 to 2024."
@@ -538,20 +467,15 @@ def showing_sentence(years):
     Input("clear-years", "n_clicks"),
     Input("clear-pair", "n_clicks"),
     Input("reset", "n_clicks"),
-    Input("preset-0", "n_clicks"),
-    Input("preset-1", "n_clicks"),
-    Input("preset-2", "n_clicks"),
     State("selection", "data"),
     prevent_initial_call=True,
 )
-def update_selection(selected, clicked, _cy, _cp, _reset, _p0, _p1, _p2, current):
+def update_selection(selected, clicked, _cy, _cp, _reset, current):
     sector = ALL
     sel = dict(current)
     trigger = ctx.triggered_id
     if trigger == "reset":
         return dict(DEFAULT)
-    if isinstance(trigger, str) and trigger.startswith("preset-"):
-        return preset_selection(int(trigger.split("-")[1]))
     if trigger == "clear-years":
         sel["years"] = [FIRST_YEAR, LAST_YEAR]
     if trigger == "clear-pair":
@@ -586,14 +510,10 @@ def update_selection(selected, clicked, _cy, _cp, _reset, _p0, _p1, _p2, current
     Output("severity", "figure"),
     Output("profile-title", "children"),
     Output("profile-summary", "children"),
-    Output("profile-blame", "children"),
     Output("profile-scope", "children"),
     Output("years-text", "children"),
     Output("years-chip", "style"),
     Output("clear-pair", "style"),
-    Output("preset-0", "className"),
-    Output("preset-1", "className"),
-    Output("preset-2", "className"),
     Input("selection", "data"),
 )
 def redraw(sel):
@@ -605,7 +525,6 @@ def redraw(sel):
     years_on = tuple(years) != (FIRST_YEAR, LAST_YEAR)
     pair_on = not (sel["attacker"] == "Unattributed" and sel.get("scope") == "attacker")
     hide = {"display": "none"}
-    active = matching_preset(sel)
     return (
         timeline_figure(sector, years, sel),
         matrix_figure(sector, years, sel),
@@ -614,11 +533,9 @@ def redraw(sel):
         severity_figure(chosen, everyone),
         profile_name(sel),
         profile_summary(chosen, everyone),
-        blame_sentence(chosen),
-        preset_caption(active) if active is not None else showing_sentence(years),
+        showing_sentence(years),
         f"{years[0]} to {years[1]}", {} if years_on else hide,
         {} if pair_on else hide,
-        *["preset active" if i == active else "preset" for i in range(len(PRESETS))],
     )
 
 

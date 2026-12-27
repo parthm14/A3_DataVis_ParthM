@@ -1,7 +1,7 @@
 """Clean the EuRepoC files into the tables used by the dashboard.
 
 Inputs  (data/raw):  eurepoc_global_dataset_1_3.csv, eurepoc_dyadic_dataset_0_1.csv
-Outputs (data/clean): incidents.csv  one row per incident, for the attribution timeline and who named the attacker
+Outputs (data/clean): incidents.csv  one row per incident, for the attribution timeline
                       pairs.csv      one row per attacker country, victim country and incident,
                                      for the matrix and the attacker profile
 """
@@ -40,18 +40,6 @@ ACTOR_TYPES = {
 
 ATTACK_TYPES = ["Data theft", "Data theft & Doxing", "Disruption",
                 "Hijacking with Misuse", "Hijacking without Misuse", "Ransomware"]
-
-# who publicly named the attacker, grouped into five plain labels
-NAMED_BY = {
-    "Attacker confirms": "the attackers themselves",
-    "IT-security community attributes attacker": "security researchers",
-    "Attribution by receiver government / state entity": "the target",
-    "Receiver attributes attacker": "the target",
-    "Media-based attribution": "the media",
-    "Attribution by third-party": "a third party",
-    "Attribution by EU institution/agency": "a third party",
-    "Attribution by international organization": "a third party",
-}
 
 SECTORS = {
     "Critical infrastructure": "Critical infrastructure",
@@ -134,12 +122,6 @@ def build_incidents():
     countries = g["initiator_country"].map(split_codes)
     known = countries.map(lambda cs: [short_country(c) for c in cs if c not in UNATTRIBUTED])
 
-    # days from the real start date to the first public attribution; left empty when either is missing
-    days = (first_date(g["attribution_date"], "%d.%m.%Y") - first_date(g["start_date"], "%d.%m.%Y")).dt.days
-    days = days.where(days >= 0)
-    named_by = g["attribution_basis"].map(
-        lambda v: "|".join(dict.fromkeys(NAMED_BY[c] for c in split_codes(v) if c in NAMED_BY)))
-
     out = pd.DataFrame({
         "incident_id": g["incident_id"],
         "year": g["start"].dt.year,
@@ -150,8 +132,6 @@ def build_incidents():
         "actor_type": g["initiator_category"].map(actor_type),
         "intensity": pd.to_numeric(g["weighted_intensity"], errors="coerce"),
         "sectors": g["receiver_category"].map(lambda v: "|".join(sector_list(v))),
-        "named_by": named_by,
-        "days_to_name": days.astype("Int64"),
     })
     out.loc[~out["attributed"], "actor_type"] = "Unattributed"
     return out
