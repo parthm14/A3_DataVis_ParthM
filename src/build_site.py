@@ -4,7 +4,9 @@ Run after clean_data.py:   python src/build_site.py
 GitHub Pages then serves the docs/ folder as it is, with no server running.
 """
 
+import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -72,8 +74,20 @@ def copy_assets():
     (SITE / "style.css").write_text(fonts + "\n" + style, encoding="utf-8")
 
 
+def stamp_versions():
+    """Add a short fingerprint of each file to its link in index.html, so a browser never mixes
+    a cached old file with a new one after an update."""
+    page = SITE / "index.html"
+    html = page.read_text(encoding="utf-8")
+    for name in ["style.css", "plotly.min.js", "template.js", "data.js", "figures.js", "app.js"]:
+        tag = hashlib.md5((SITE / name).read_bytes()).hexdigest()[:8]
+        html = re.sub(rf'(["\'])' + re.escape(name) + r'(\?v=[0-9a-f]+)?\1', rf'\g<1>{name}?v={tag}\g<1>', html)
+    page.write_text(html, encoding="utf-8")
+
+
 if __name__ == "__main__":
     SITE.mkdir(exist_ok=True)
     export_data()
     copy_assets()
+    stamp_versions()
     print("Site built in", SITE)
